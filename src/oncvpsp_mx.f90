@@ -98,6 +98,8 @@
  real(dp), allocatable :: rhomodps(:),rhodiff(:),taudiff(:)
  real(dp), allocatable :: rhov(:),tauv(:)
  real(dp), allocatable :: rholoc(:),tauloc(:)
+ real(dp), allocatable :: alpha_tae(:), alpha_cae(:), alpha_vae(:), alpha_vps(:) !iso-orbital indicators
+ real(dp), allocatable :: nv_loc(:), dnv_dr(:), d2nv_dr2(:), dlap_loc(:)
  real(dp), allocatable :: uupsa(:,:) !pseudo-atomic orbitals array
  real(dp), allocatable :: epa(:,:),fpa(:,:)
  real(dp), allocatable :: uua(:,:),upa(:,:)
@@ -321,6 +323,8 @@
  allocate(u0(mmax),u0p(mmax))
  allocate(work(mmax))
  allocate(rholoc(mmax),tauloc(mmax))
+ allocate(alpha_tae(mmax), alpha_cae(mmax), alpha_vae(mmax), alpha_vps(mmax))
+ allocate(nv_loc(mmax), dnv_dr(mmax), d2nv_dr2(mmax), dlap_loc(mmax))
 
  vp(:,:)=0.0d0
  vkb(:,:,:)=0.0d0
@@ -787,6 +791,44 @@
  taumodps(:)=taups(:)+tauloc(:)
  taumod(:)=tauloc(:)
 
+! ---------------------------------------------------------------
+! Iso-orbital indicators alpha(r) = (tau - tau^W) / tau^unif
+!   tau^W   = |grad n|^2 / (8 n)
+!   tau^unif= (3/10)(3 pi^2)^(2/3) n^(5/3)
+! Code rho/tau carry a 4*pi factor (see excr2scan01_m.f90); divide
+! by 4*pi to get volume densities before applying the formulas.
+! Outputs four indicators on the radial mesh to "alpha.dat":
+!   alpha_tot : from AE total rho, tau   (sratom_m)
+!   alpha_c   : from AE core  rhoc, tauc (sratom_m)
+!   alpha_vae : from AE valence rhov=rho-rhoc, tauv=tau-tauc
+!   alpha_vps : from rhomodps=rhops+rhomod, taumodps=taups+taumod
+! ---------------------------------------------------------------
+ alpha_tae(:)=0.0d0 ; alpha_cae(:)=0.0d0
+ alpha_vae(:)=0.0d0 ; alpha_vps(:)=0.0d0
+
+ call alpha_iso(rho,tau,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
+&               alpha_tae,al,rr,mmax)
+ call alpha_iso(rhoc,tauc,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
+&               alpha_cae,al,rr,mmax)
+ call alpha_iso(rhov,tauv,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
+&               alpha_vae,al,rr,mmax)
+ call alpha_iso(rhomodps,taumodps,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
+&               alpha_vps,al,rr,mmax)
+
+ open(unit=88,file='alpha.dat',status='replace',action='write',iostat=ios)
+ if(ios/=0) then
+   write(6,'(a)') 'WARNING: could not open alpha.dat for writing'
+ else
+   write(88,'(a)') '#       r              alpha_tot         alpha_c'// &
+&                  '           alpha_vae         alpha_vps'
+   do ii=1,mmax
+     write(88,'(5es18.8)') rr(ii),alpha_tae(ii),alpha_cae(ii), &
+&                          alpha_vae(ii),alpha_vps(ii)
+   end do
+   close(88)
+   write(6,'(a)') 'Iso-orbital indicators written to alpha.dat'
+ end if
+
  vhps(:)=0.0d0 ;  vxcps(:)=0.0d0 ; vtaumodps(:)=0.0d0
 
  sf=0.0d0
@@ -933,3 +975,53 @@
 
  return
  end subroutine read_error
+
+ subroutine alpha_iso(rho_in,tau_in,nv,dnv,d2nv,dlap,alpha,al,rr,mmax)
+! Compute the iso-orbital indicator alpha(r) on the radial mesh.
+!   alpha = (tau - tau^W) / tau^unif
+! Inputs rho_in, tau_in carry the 4*pi factor used elsewhere in this
+! code; we convert to true volume densities by dividing by 4*pi before
+! applying the standard formulas.
+ implicit none
+ integer, parameter :: dp=kind(1.0d0)
+
+!Input variables
+ integer, intent(in) :: mmax
+ real(dp), intent(in) :: al
+ real(dp), intent(in) :: rr(mmax)
+ real(dp), intent(in) :: rho_in(mmax),tau_in(mmax)
+
+!Scratch (provided by caller to avoid local allocation)
+ real(dp), intent(inout) :: nv(mmax),dnv(mmax),d2nv(mmax),dlap(mmax)
+
+!Output variable
+ real(dp), intent(out) :: alpha(mmax)
+
+!Local variables
+ integer :: ii
+ real(dp) :: pi,fpi,conf,n_v,t_v,tauW,tauunif
+
+ pi  = 4.0d0*atan(1.0d0)
+ fpi = 4.0d0*pi
+ conf= 0.3d0*(3.0d0*pi*pi)**(2.0d0/3.0d0)
+
+ do ii=1,mmax
+   nv(ii)=rho_in(ii)/fpi
+ end do
+
+ call derivs(mmax,nv,al,rr,dnv,d2nv,dlap)
+
+ do ii=1,mmax
+   n_v=nv(ii)
+   if(n_v>1.0d-30) then
+     t_v    = tau_in(ii)/fpi
+     tauW   = dnv(ii)*dnv(ii)/(8.0d0*n_v)
+     tauunif= conf*n_v**(5.0d0/3.0d0)
+     alpha(ii)=(t_v - tauW)/tauunif
+   else
+     alpha(ii)=0.0d0
+   end if
+ end do
+
+ return
+ end subroutine alpha_iso
