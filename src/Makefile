@@ -7,12 +7,12 @@
 
 include ../make.inc
 
-OBJS_ALLM =	globalmath_loc.o r2scanmod.o derivs.o \
+OBJS_ALLM =	globalmath_loc.o r2scanmod.o taskmod.o derivs.o \
 		exc_libxc_stub.o fcrossover.o fphsft_m.o gnu_script_m.o \
 		lschfb_m.o lschfs_m.o lschkb_m.o lschps_m.o \
 		lschvkbbe_m.o lschvkbb_m.o lschvkbs_m.o polysmooth.o \
                 gauss_smooth.o \
-		pspot_m.o rtloc_m.o run_diag_m.o excr2scan01_m.o upfout_m.o \
+		pspot_m.o rtloc_m.o run_diag_m.o excr2scan01_m.o exctask_m.o upfout_m.o \
 		run_optimize_m.o run_phsft_m.o run_plot_m.o run_vkb_m.o \
 		sratom_m.o vkboutwf_m.o vkbphsft_m.o vout_m.o wellstate_m.o \
 		run_ghosts_m.o lschpsbar_m.o
@@ -44,6 +44,10 @@ oncvpspmx:	$(OBJS_OPSPMX)
 
 
 m_psmlout_m.o: m_uuid.o m_getopts.o
+
+# Module dependencies for the TASK + PW92 meta-GGA
+taskmod.o: globalmath_loc.o
+exctask_m.o: taskmod.o derivs.o
 
 #
 # This file might need to be compiled without optimization

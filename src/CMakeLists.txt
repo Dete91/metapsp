@@ -13,6 +13,7 @@ set(src_metapsp
     exchdl.f90
     excpzca.f90
     excr2scan01_m.f90
+    exctask_m.f90
     excwig.f90
     fcrossover.f90
     fphsft_m.f90
@@ -48,6 +49,7 @@ set(src_metapsp
     sbf_rc_der.f90
     sratom.f90
     sratom_m.f90
+    taskmod.F90
     tfapot.f90
     upfout_m.f90
     vkboutwf_m.f90

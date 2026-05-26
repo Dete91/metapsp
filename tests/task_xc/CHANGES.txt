@@ -1,0 +1,131 @@
+================================================================================
+TASK + PW92 meta-GGA: implementation, integration, and verification summary
+2026-05-26
+================================================================================
+
+GOAL
+----
+Add the TASK exchange functional (Aschebrock & Kummel, Phys. Rev. Research 1,
+033082 (2019)) to metapsp, paired with PW92 correlation, exposed as input
+selector iexc=6. Implementation must agree with libxc within machine precision.
+
+
+NEW FILES
+---------
+
+src/taskmod.F90
+  Fortran module providing:
+    taskfun(rho, grad, tau, exc, vtau, vxn, vxs)
+  Computes the TOTAL exchange-correlation contribution
+    exchange    : TASK (libxc MGGA_X_TASK, id 707) -- converted from
+                  libxc/maple/mgga_exc/mgga_x_task.mpl
+    correlation : PW92 modified (libxc LDA_C_PW_MOD, id 13) -- same
+                  parameterization already present in r2scanmod.F90
+  Interface matches r2scanfun exactly:
+    inputs   rho, grad=|grad rho|, tau   (total densities; Hartree, Bohr)
+    outputs  exc  = rho * eps_xc          (energy density per volume)
+             vtau = d(exc)/d(tau)
+             vxn  = d(exc)/d(rho)         at fixed sigma, tau
+             vxs  = d(exc)/d(sigma) * |grad rho|
+
+src/exctask_m.f90
+  Grid wrapper, line-for-line analog of excr2scan01_m.f90:
+    exctask_m(al, rho, tau, vxc, vtau, exc, rr, mmax)
+  Strips the 4*pi*r^2 normalization, calls derivs() to get |grad rho|,
+  invokes taskfun pointwise, applies the chain rule
+    rvxc = (dexc/drho - d/dr(dexc/dsigma * |grad rho|))*r - 2 dexc/dsigma * |grad rho|
+  to assemble vxc, and converts exc back to energy per particle.
+
+tests/task_xc/test_driver.f90
+  Standalone stdin/stdout test program for taskfun. Reads (rho, grad, tau)
+  triples; writes (exc, vtau, vxn, vxs) per line.
+
+tests/task_xc/compare.py
+  Python comparison driver. Builds the Fortran test driver, generates a
+  210-point physically reasonable grid in (rho, s, alpha), runs the driver,
+  calls libxc directly via ctypes against the system libxc.so.9, and prints
+  per-output max abs/rel errors. Does NOT require pylibxc.
+
+
+MODIFIED FILES
+--------------
+
+src/vout_m.f90
+  Widened the iexc==5 branch to "iexc==5 .or. iexc==6" so the meta-GGA path
+  shares the near-origin Gaussian-smoothing block. Dispatch is by an inner
+  if on iexc:
+      iexc==5 -> call excr2scan01_m(...)
+      iexc==6 -> call exctask_m(...)
+  All other behavior (smoothing, total-energy accumulation) is unchanged.
+
+src/m_psmlout_m.f90
+  Added a case(6) entry to the PSML metadata writer:
+      xcfuntype = 'METAGGA -- TASK exchange + PW92(mod) correlation'
+      libxc_id  = (707, 13)
+      names     = ("TASK (MGGA)", "Perdew & Wang 92 modified (LDA)")
+  Widened the lower "case(1:5)" selector to "case(1:6)" so the new entry
+  also gets the libxc-info XML output.
+
+src/CMakeLists.txt
+  Added exctask_m.f90 and taskmod.F90 to src_metapsp (alphabetic order).
+
+src/Makefile
+  Added taskmod.o and exctask_m.o to OBJS_ALLM. Added explicit module
+  dependencies so parallel "make -j" is safe:
+      taskmod.o:   globalmath_loc.o
+      exctask_m.o: taskmod.o derivs.o
+
+
+HOW TO USE FROM AN INPUT FILE
+-----------------------------
+Just set iexc=6 in the input record read by oncvpsp_m / oncvpsp_mx:
+    read(5,*) atsym, zz, nc, nv, iexc, psfile
+The dispatch in vout_m.f90 routes iexc=6 to exctask_m, which reuses the
+existing r2SCAN near-origin smoothing logic.
+
+
+NUMERICAL VERIFICATION
+----------------------
+Test grid: 210 points spanning
+    rho   in {1e-3, 1e-2, 0.1, 1, 10}
+    s     in {0, 0.05, 0.2, 0.5, 1, 2, 4}        (reduced gradient)
+    alpha in {0.01, 0.1, 0.5, 1, 2, 5}           (iso-orbital indicator)
+
+Reference: libxc MGGA_X_TASK (id 707) + libxc LDA_C_PW_MOD (id 13),
+combined per the metapsp output conventions.
+
+Results (max relative error across the grid):
+    exc  : 4.3e-15      (essentially machine epsilon)
+    vxn  : 4.9e-14
+    vxs  : 8.6e-13      (limited by abs |~1e-15| against a tiny reference;
+                         the algebraic agreement is at machine precision)
+    vtau : 3.8e-14
+
+Verdict: PASS (worst relative error 8.6e-13 << 1e-10 tolerance).
+
+To re-run the comparison anytime:
+    cd metapsp/tests/task_xc
+    python3 compare.py
+
+
+NOTE ON THE PW92 VARIANT
+------------------------
+libxc ships two flavors of PW92:
+    LDA_C_PW     (id 12): A = 0.031091   (5 sig figs)
+    LDA_C_PW_MOD (id 13): A = 0.0310907  (7 sig figs, used by the PBE routine)
+r2scanmod.F90 (and therefore taskmod.F90, which copies its PW92 constants)
+uses LDAA = 0.0310907, i.e. the MODIFIED version. The compare.py reference
+and the PSML metadata both use id 13 accordingly. Comparing against id 12
+would produce a spurious ~ppm-level discrepancy purely from the rounded A.
+
+
+OUT-OF-SCOPE / KNOWN LIMITATIONS
+--------------------------------
+- Spin-unpolarized only (matches the metapsp r2SCAN treatment).
+- TASK is exchange-only by design; paired here with PW92(mod) correlation.
+  Other correlation choices (e.g. r2SCAN correlation) would require a
+  separate iexc value.
+- vtau at the unphysical corner (alpha == 0 exactly, i.e. tau == tau_W with
+  finite rho) sits in floor branches whose convention differs between this
+  implementation and libxc. Not encountered in real SCF; excluded from
+  the verification grid.

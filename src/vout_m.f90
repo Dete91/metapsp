@@ -159,13 +159,18 @@
  else if(iexc .eq. 4) then
    call excggc(rho,vxc,exca,rr,mmax)
 
- else if(iexc .eq. 5) then
+ else if(iexc .eq. 5 .or. iexc .eq. 6) then
 
-   call excr2scan01_m(al,rho,tau,vxc,vtau,exca,rr,mmax)
+   if (iexc .eq. 5) then
+     call excr2scan01_m(al,rho,tau,vxc,vtau,exca,rr,mmax)
+   else
+     ! iexc == 6: TASK exchange + PW92 correlation (meta-GGA)
+     call exctask_m(al,rho,tau,vxc,vtau,exca,rr,mmax)
+   end if
 
 !if(.false.) then
 
-! smoothing cutoffs
+! smoothing cutoffs (shared for all meta-GGAs)
  do ii=1,mmax
 !  if(rr(ii) > 1.0d2*rr(1) .or. rr(ii) >5.0d-3) then
    if(rr(ii) > 1.0d1*rr(1) .or. rr(ii) >5.0d-4) then

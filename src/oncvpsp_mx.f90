@@ -99,6 +99,7 @@
  real(dp), allocatable :: rhov(:),tauv(:)
  real(dp), allocatable :: rholoc(:),tauloc(:)
  real(dp), allocatable :: alpha_tae(:), alpha_cae(:), alpha_vae(:), alpha_vps(:) !iso-orbital indicators
+ real(dp), allocatable :: alpha_dft(:) !iso-orbital indicator a usual DFT code with NLCC sees (no taumod added to numerator)
  real(dp), allocatable :: nv_loc(:), dnv_dr(:), d2nv_dr2(:), dlap_loc(:)
  real(dp), allocatable :: uupsa(:,:) !pseudo-atomic orbitals array
  real(dp), allocatable :: epa(:,:),fpa(:,:)
@@ -324,6 +325,7 @@
  allocate(work(mmax))
  allocate(rholoc(mmax),tauloc(mmax))
  allocate(alpha_tae(mmax), alpha_cae(mmax), alpha_vae(mmax), alpha_vps(mmax))
+ allocate(alpha_dft(mmax))
  allocate(nv_loc(mmax), dnv_dr(mmax), d2nv_dr2(mmax), dlap_loc(mmax))
 
  vp(:,:)=0.0d0
@@ -797,14 +799,19 @@
 !   tau^unif= (3/10)(3 pi^2)^(2/3) n^(5/3)
 ! Code rho/tau carry a 4*pi factor (see excr2scan01_m.f90); divide
 ! by 4*pi to get volume densities before applying the formulas.
-! Outputs four indicators on the radial mesh to "alpha.dat":
+! Outputs five indicators on the radial mesh to "alpha.dat":
 !   alpha_tot : from AE total rho, tau   (sratom_m)
 !   alpha_c   : from AE core  rhoc, tauc (sratom_m)
 !   alpha_vae : from AE valence rhov=rho-rhoc, tauv=tau-tauc
 !   alpha_vps : from rhomodps=rhops+rhomod, taumodps=taups+taumod
+!               (what a code that consumes taumod via PP_TAUMOD computes)
+!   alpha_dft : from rhomodps and bare taups (no taumod added to numerator)
+!               (what a usual DFT code with NLCC support but no PP_TAUMOD
+!                computes for the iso-orbital indicator)
 ! ---------------------------------------------------------------
  alpha_tae(:)=0.0d0 ; alpha_cae(:)=0.0d0
  alpha_vae(:)=0.0d0 ; alpha_vps(:)=0.0d0
+ alpha_dft(:)=0.0d0
 
  call alpha_iso(rho,tau,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
 &               alpha_tae,al,rr,mmax)
@@ -814,19 +821,51 @@
 &               alpha_vae,al,rr,mmax)
  call alpha_iso(rhomodps,taumodps,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
 &               alpha_vps,al,rr,mmax)
+ call alpha_iso(rhomodps,taups,nv_loc,dnv_dr,d2nv_dr2,dlap_loc, &
+&               alpha_dft,al,rr,mmax)
 
  open(unit=88,file='alpha.dat',status='replace',action='write',iostat=ios)
  if(ios/=0) then
    write(6,'(a)') 'WARNING: could not open alpha.dat for writing'
  else
    write(88,'(a)') '#       r              alpha_tot         alpha_c'// &
-&                  '           alpha_vae         alpha_vps'
+&                  '           alpha_vae         alpha_vps         alpha_dft'
    do ii=1,mmax
-     write(88,'(5es18.8)') rr(ii),alpha_tae(ii),alpha_cae(ii), &
-&                          alpha_vae(ii),alpha_vps(ii)
+     write(88,'(6es18.8)') rr(ii),alpha_tae(ii),alpha_cae(ii), &
+&                          alpha_vae(ii),alpha_vps(ii),alpha_dft(ii)
    end do
    close(88)
    write(6,'(a)') 'Iso-orbital indicators written to alpha.dat'
+ end if
+
+! ---------------------------------------------------------------
+! Charge densities and kinetic energy densities written to
+! "densities.dat" in the same convention used internally (rho and
+! tau carry a 4*pi factor; divide by 4*pi to get volume densities).
+!   rho_ae   : AE total charge density       (sratom_m: rho)
+!   rho_core : AE core charge density        (sratom_m: rhoc)
+!   rho_mod  : model core charge density     (rhomod(:,1))
+!   rho_vps  : pseudo valence charge density (rhops)
+!   tau_ae   : AE total KED                  (sratom_m: tau)
+!   tau_core : AE core KED                   (sratom_m: tauc)
+!   tau_mod  : model core KED                (taumod)
+!   tau_vps  : pseudo valence KED            (taups)
+! ---------------------------------------------------------------
+ open(unit=89,file='densities.dat',status='replace',action='write',iostat=ios)
+ if(ios/=0) then
+   write(6,'(a)') 'WARNING: could not open densities.dat for writing'
+ else
+   write(89,'(a)') '# rho and tau carry a 4*pi factor (code convention)'
+   write(89,'(a,a,a)') '#       r              rho_ae            rho_core', &
+&                      '          rho_mod           rho_vps           tau_ae', &
+&                      '            tau_core          tau_mod           tau_vps'
+   do ii=1,mmax
+     write(89,'(9es18.8)') rr(ii), &
+&                          rho(ii),rhoc(ii),rhomod(ii,1),rhops(ii), &
+&                          tau(ii),tauc(ii),taumod(ii),taups(ii)
+   end do
+   close(89)
+   write(6,'(a)') 'Charge and kinetic energy densities written to densities.dat'
  end if
 
  vhps(:)=0.0d0 ;  vxcps(:)=0.0d0 ; vtaumodps(:)=0.0d0

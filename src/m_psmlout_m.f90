@@ -1155,6 +1155,15 @@ subroutine cdata_section_from_file(xf,filename)
          types(1) = "exchange"
          types(2) = "correlation"
 
+      case(6)
+         xcfuntype    = 'METAGGA -- TASK exchange + PW92(mod) correlation'
+         nfuncs = 2
+         libxc_id = (/ 707, 13 /)
+         names(1) = "TASK (MGGA)"
+         names(2) = "Perdew & Wang 92 modified (LDA)"
+         types(1) = "exchange"
+         types(2) = "correlation"
+
       case(:-1)      ! libxc encoding -XXXCCC
                      !             or -YYY for single exc functional
          xcfuntype    = 'libxc-interface'
@@ -1180,7 +1189,7 @@ subroutine cdata_section_from_file(xf,filename)
      call xml_NewElement(xf,"libxc-info")
      select case(iexc)
 
-     case(1:5)
+     case(1:6)
         call my_add_attribute(xf,"number-of-functionals",str(nfuncs))
         do i = 1, nfuncs
            call xml_NewElement(xf,"functional")
