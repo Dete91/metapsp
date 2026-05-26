@@ -62,6 +62,7 @@ build/
 
 # VSCode
 .vscode/
+.claude
 
 # fortls
 .generated_modules/
