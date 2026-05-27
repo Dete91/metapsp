@@ -34,6 +34,7 @@ FORTRAN_SOURCES = [
 # ---- universal constants (TOTAL-density convention, matches taskmod.F90) ----
 K_FACTOR_C = 2.87123400018819181590   # (3/10) * (3 pi^2)^(2/3)
 X2S        = 0.16162045967399548133   # 1 / (2 (3 pi^2)^(1/3))
+C_X        = 0.73855876638202240588   # (3/4) * (3/pi)^(1/3); eps_x^LDA = -C_X * rho^(1/3)
 
 # ---- libxc functional ids ----
 # Note: r2scanmod.F90 (and thus taskmod.F90) uses the "modified" PW92 constants
@@ -195,13 +196,21 @@ def libxc_reference(rho, grad, tau):
     return exc_ref, vtau_ref, vxn_ref, vxs_ref
 
 
+def libxc_fx_components(rho, grad, tau):
+    """Returns (zk_x, zk_c) — exchange-only and LDA correlation per particle."""
+    sigma = grad * grad
+    zk_x, _, _, _ = libxc_eval_mgga(XC_MGGA_X_TASK, rho, sigma, tau)
+    zk_c, _       = libxc_eval_lda(XC_LDA_C_PW_MOD, rho)
+    return zk_x, zk_c
+
+
 def build_grid():
     # Skip alpha=0 -- it requires tau == tau_W (Weizsacker bound), where
     # both libxc and taskmod fall into floor branches with different conventions
     # for the resulting vtau, an unphysical corner not encountered in real SCF.
     rho_vals   = np.array([0.001, 0.01, 0.1, 1.0, 10.0])
-    s_vals     = np.array([0.0, 0.05, 0.2, 0.5, 1.0, 2.0, 4.0])
-    alpha_vals = np.array([0.01, 0.1, 0.5, 1.0, 2.0, 5.0])
+    s_vals     = np.logspace(-1, 2, 100)
+    alpha_vals = np.array([0.0001, 0.5, 1.0, 1.5, 2, 2.5, 3])
     rho_arr, grad_arr, tau_arr = [], [], []
     for r in rho_vals:
         for s in s_vals:
@@ -268,6 +277,35 @@ def make_plots(rho_vals, s_vals, alpha_vals, mine, ref, outdir):
           xscale="log")
 
 
+def make_fx_plot(rho_vals, s_vals, alpha_vals, fx_my, fx_ref, outpath, rho_idx=2):
+    """
+    F_x = eps_x^MGGA / eps_x^LDA is a function of (s, alpha) only, so we slice
+    at a single rho and plot F_x vs s with one line per alpha.
+    """
+    outpath.parent.mkdir(parents=True, exist_ok=True)
+    n_r, n_s, n_a = len(rho_vals), len(s_vals), len(alpha_vals)
+    fx_my_g  = fx_my .reshape(n_r, n_s, n_a)[rho_idx]
+    fx_ref_g = fx_ref.reshape(n_r, n_s, n_a)[rho_idx]
+
+    fig, ax = plt.subplots(figsize=(6, 4))
+    cmap = plt.cm.viridis
+    for k, a in enumerate(alpha_vals):
+        color = cmap(k / max(1, len(alpha_vals) - 1))
+        ax.plot(s_vals, fx_my_g [:, k], "-", color=color, lw=1.2, label=f"α={a:g}")
+        ax.plot(s_vals, fx_ref_g[:, k], "x", color=color, ms=4, mew=1.0)
+    ax.set_xscale("log")
+    ax.set_xlabel("s")
+    ax.set_ylabel(r"$F_x$")
+    ax.grid(True, alpha=0.3)
+    ax.legend(fontsize=7, loc="best", frameon=False)
+
+    fig.suptitle(f"TASK exchange enhancement factor — Fortran (line) vs libxc (×), ρ={rho_vals[rho_idx]:g}")
+    fig.tight_layout()
+    fig.savefig(outpath, dpi=900)
+    plt.close(fig)
+    print(f"  wrote {outpath}")
+
+
 def report(name, mine, ref):
     diff = mine - ref
     abs_err = np.abs(diff)
@@ -293,6 +331,11 @@ def main():
 
     print("Calling libxc (MGGA_X_TASK + LDA_C_PW) ...")
     exc_ref, vtau_ref, vxn_ref, vxs_ref = libxc_reference(rho, grad, tau)
+    zk_x_libxc, zk_c_libxc              = libxc_fx_components(rho, grad, tau)
+
+    eps_x_lda = -C_X * rho**(1.0/3.0)
+    fx_ref = zk_x_libxc / eps_x_lda
+    fx_my  = (exc_my / rho - zk_c_libxc) / eps_x_lda
 
     print("\nAgreement summary (rel err denom floored at 1e-30):")
     worst = max(
@@ -300,12 +343,14 @@ def main():
         report("vxn",  vxn_my,  vxn_ref),
         report("vxs",  vxs_my,  vxs_ref),
         report("vtau", vtau_my, vtau_ref),
+        report("Fx",   fx_my,   fx_ref),
     )
 
     print(f"\nWriting plots to {PLOTS_DIR} ...")
     mine = {"exc": exc_my,  "vxn": vxn_my,  "vxs": vxs_my,  "vtau": vtau_my}
     refd = {"exc": exc_ref, "vxn": vxn_ref, "vxs": vxs_ref, "vtau": vtau_ref}
     make_plots(rho_vals, s_vals, alpha_vals, mine, refd, PLOTS_DIR)
+    make_fx_plot(rho_vals, s_vals, alpha_vals, fx_my, fx_ref, PLOTS_DIR / "fx.png")
 
     tol = 1e-10
     if worst < tol:
