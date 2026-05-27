@@ -18,6 +18,8 @@ from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
+matplotlib.rcParams["text.usetex"] = True
+matplotlib.rcParams["font.family"] = "serif"
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -247,18 +249,18 @@ def make_plots(rho_vals, s_vals, alpha_vals, mine, ref, outdir):
                     color = cmap(k / max(1, len(line_vals) - 1))
                     ym, yr = pick(m, j, k), pick(r, j, k)
                     ax.plot(xvals, ym, "-",  color=color, lw=1.2,
-                            label=f"{line_label}={lv:g}" if (i == 0 and j == n_r - 1) else None)
+                            label=fr"${line_label}={lv:g}$" if (i == 0 and j == n_r - 1) else None)
                     ax.plot(xvals, yr, "x",  color=color, ms=4, mew=1.0)
                 ax.set_xscale(xscale)
                 ax.grid(True, alpha=0.3)
                 if i == 0:
-                    ax.set_title(f"ρ={rho:g}")
+                    ax.set_title(fr"$\rho={rho:g}$")
                 if j == 0:
                     ax.set_ylabel(name)
                 if i == len(names) - 1:
-                    ax.set_xlabel(xlabel)
+                    ax.set_xlabel(fr"${xlabel}$")
         axes[0, -1].legend(fontsize=7, loc="best", frameon=False)
-        fig.suptitle("Fortran (line) vs libxc (×)")
+        fig.suptitle(r"Fortran (line) vs libxc ($\times$)")
         fig.tight_layout()
         fig.savefig(fig_path, dpi=900)
         plt.close(fig)
@@ -266,13 +268,13 @@ def make_plots(rho_vals, s_vals, alpha_vals, mine, ref, outdir):
 
     # vs s, lines = alpha
     panel(outdir / "vs_s.png",
-          s_vals, "s", alpha_vals, "α",
+          s_vals, "s", alpha_vals, r"\alpha",
           pick=lambda arr, j, k: arr[j, :, k],
           xscale="linear")
 
     # vs alpha, lines = s
     panel(outdir / "vs_alpha.png",
-          alpha_vals, "α", s_vals, "s",
+          alpha_vals, r"\alpha", s_vals, "s",
           pick=lambda arr, j, k: arr[j, k, :],
           xscale="log")
 
@@ -291,15 +293,15 @@ def make_fx_plot(rho_vals, s_vals, alpha_vals, fx_my, fx_ref, outpath, rho_idx=2
     cmap = plt.cm.viridis
     for k, a in enumerate(alpha_vals):
         color = cmap(k / max(1, len(alpha_vals) - 1))
-        ax.plot(s_vals, fx_my_g [:, k], "-", color=color, lw=1.2, label=f"α={a:g}")
+        ax.plot(s_vals, fx_my_g [:, k], "-", color=color, lw=1.2, label=fr"$\alpha={a:g}$")
         ax.plot(s_vals, fx_ref_g[:, k], "x", color=color, ms=4, mew=1.0)
     ax.set_xscale("log")
-    ax.set_xlabel("s")
+    ax.set_xlabel(r"$s$")
     ax.set_ylabel(r"$F_x$")
     ax.grid(True, alpha=0.3)
     ax.legend(fontsize=7, loc="best", frameon=False)
 
-    fig.suptitle(f"TASK exchange enhancement factor — Fortran (line) vs libxc (×), ρ={rho_vals[rho_idx]:g}")
+    fig.suptitle(fr"TASK $F_{{x}}\!\left(s,\alpha\right)$, $\rho={rho_vals[rho_idx]:g}$")
     fig.tight_layout()
     fig.savefig(outpath, dpi=900)
     plt.close(fig)
