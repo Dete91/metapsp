@@ -16,10 +16,14 @@ import sys
 import tempfile
 from pathlib import Path
 
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
 SRC  = HERE.parent.parent / "src"
+PLOTS_DIR = HERE / "plots"
 
 FORTRAN_SOURCES = [
     SRC / "globalmath_loc.F90",
@@ -205,7 +209,63 @@ def build_grid():
             for a in alpha_vals:
                 tau = (a + (5.0/3.0)*s*s) * K_FACTOR_C * r**(5.0/3.0)
                 rho_arr.append(r); grad_arr.append(grad); tau_arr.append(tau)
-    return np.asarray(rho_arr), np.asarray(grad_arr), np.asarray(tau_arr)
+    return (np.asarray(rho_arr), np.asarray(grad_arr), np.asarray(tau_arr),
+            rho_vals, s_vals, alpha_vals)
+
+
+def make_plots(rho_vals, s_vals, alpha_vals, mine, ref, outdir):
+    """
+    Line plots of each quantity against s (at each alpha) and against alpha
+    (at each s), with one column per rho. Fortran result is drawn as a solid
+    line; libxc reference is overlaid as 'x' markers in the same color.
+    """
+    outdir.mkdir(parents=True, exist_ok=True)
+    n_r, n_s, n_a = len(rho_vals), len(s_vals), len(alpha_vals)
+    names = ["exc", "vxn", "vxs", "vtau"]
+
+    def grid(arr): return arr.reshape(n_r, n_s, n_a)
+
+    def panel(fig_path, xvals, xlabel, line_vals, line_label, pick, xscale):
+        fig, axes = plt.subplots(len(names), n_r,
+                                 figsize=(3.0 * n_r, 2.4 * len(names)),
+                                 squeeze=False, sharex="col")
+        cmap = plt.cm.viridis
+        for i, name in enumerate(names):
+            m, r = grid(mine[name]), grid(ref[name])
+            for j, rho in enumerate(rho_vals):
+                ax = axes[i, j]
+                for k, lv in enumerate(line_vals):
+                    color = cmap(k / max(1, len(line_vals) - 1))
+                    ym, yr = pick(m, j, k), pick(r, j, k)
+                    ax.plot(xvals, ym, "-",  color=color, lw=1.2,
+                            label=f"{line_label}={lv:g}" if (i == 0 and j == n_r - 1) else None)
+                    ax.plot(xvals, yr, "x",  color=color, ms=4, mew=1.0)
+                ax.set_xscale(xscale)
+                ax.grid(True, alpha=0.3)
+                if i == 0:
+                    ax.set_title(f"ρ={rho:g}")
+                if j == 0:
+                    ax.set_ylabel(name)
+                if i == len(names) - 1:
+                    ax.set_xlabel(xlabel)
+        axes[0, -1].legend(fontsize=7, loc="best", frameon=False)
+        fig.suptitle("Fortran (line) vs libxc (×)")
+        fig.tight_layout()
+        fig.savefig(fig_path, dpi=900)
+        plt.close(fig)
+        print(f"  wrote {fig_path}")
+
+    # vs s, lines = alpha
+    panel(outdir / "vs_s.png",
+          s_vals, "s", alpha_vals, "α",
+          pick=lambda arr, j, k: arr[j, :, k],
+          xscale="linear")
+
+    # vs alpha, lines = s
+    panel(outdir / "vs_alpha.png",
+          alpha_vals, "α", s_vals, "s",
+          pick=lambda arr, j, k: arr[j, k, :],
+          xscale="log")
 
 
 def report(name, mine, ref):
@@ -221,7 +281,7 @@ def report(name, mine, ref):
 
 
 def main():
-    rho, grad, tau = build_grid()
+    rho, grad, tau, rho_vals, s_vals, alpha_vals = build_grid()
     print(f"Test grid: {len(rho)} points")
 
     with tempfile.TemporaryDirectory(prefix="taskcmp_") as tmp:
@@ -241,6 +301,11 @@ def main():
         report("vxs",  vxs_my,  vxs_ref),
         report("vtau", vtau_my, vtau_ref),
     )
+
+    print(f"\nWriting plots to {PLOTS_DIR} ...")
+    mine = {"exc": exc_my,  "vxn": vxn_my,  "vxs": vxs_my,  "vtau": vtau_my}
+    refd = {"exc": exc_ref, "vxn": vxn_ref, "vxs": vxs_ref, "vtau": vtau_ref}
+    make_plots(rho_vals, s_vals, alpha_vals, mine, refd, PLOTS_DIR)
 
     tol = 1e-10
     if worst < tol:
