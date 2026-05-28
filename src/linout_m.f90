@@ -133,6 +133,9 @@
  else if(iexc==5) then
    ! ABINIT doesn't have R2SCAN01, so write LibXC code
    ixc_abinit=-645642
+ else if(iexc==6) then
+   ! ABINIT doesn't have TASK+PW92, so write LibXC code
+   ixc_abinit=-707013
  else if(iexc<0) then
    ixc_abinit=iexc
  end if

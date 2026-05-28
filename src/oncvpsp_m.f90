@@ -147,8 +147,6 @@
  call cmtskp(inline)
  read(5,*,iostat=ios) atsym,zz,nc,nv,iexc,psfile
  call read_error(ios,inline)
-!DEFAULT SUBSTITUTONS FOR META-INCOMPATABLE DATA
- iexc=5
 
 !TEMPORARY
 !psfile='none'
@@ -276,6 +274,9 @@
    write(6,'(a/)') 'Metagga fumctional r2scan01'
    eta = 0.01
    call r2scaninit(eta)
+   call Init_GlobalConstants()
+ else if(iexc==6) then
+   write(6,'(a/)') 'Metagga functional TASK exchange + PW92 correlation'
    call Init_GlobalConstants()
  end if
 
@@ -833,7 +834,7 @@
  call run_plot_m(lmax,npa,epa,lloc,irc, &
 &                vkb,evkb,nproj,rr,vfull,vp,vpuns, &
 &                zz,mmax,mxprj,drl,nrl,rhops,rhoc,rhomod,srel,cvgplt, &
-&                tauc,taups,taumodps,vtau,vtaumodps,ircmin)
+&                tauc,taups,taumod,taumodps,vtau,vtaumodps,ircmin)
 
 
  call run_phsft_m(lmax,lloc,nproj,epa,epsh1,epsh2,depsh,vkb,evkb, &

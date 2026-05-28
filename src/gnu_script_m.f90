@@ -132,10 +132,12 @@
 !metagga additions
 
  gln(76)='    "<grep ''!t'' t1" using 2:3 title "tauPS" with lines ls 1'
- gln(77)='    "<grep ''!t'' t1" using 2:4 title "tau(M+PS)" with lines ls 9'
+ gln(77)='    "<grep ''!t'' t1" using 2:4 title "tauC" with lines ls 2'
+ gln(78)='    "<grep ''!t'' t1" using 2:5 title "tauM" with lines ls 3'
+ gln(79)='    "<grep ''!t'' t1" using 2:6 title "tau(M+PS)" with lines ls 9'
 
- gln(78)='    "<grep ''!vt'' t1" using 2:3 title "VtauAE" with lines ls 1'
- gln(79)='    "<grep ''!vt'' t1" using 2:4 title "Vtau(M+PS)" with lines ls 9'
+ gln(80)='    "<grep ''!vt'' t1" using 2:3 title "VtauAE" with lines ls 1'
+ gln(81)='    "<grep ''!vt'' t1" using 2:4 title "Vtau(M+PS)" with lines ls 9'
 
 !write(6,*) 'lmax,lloc,mxprj',lmax,lloc,mxprj
  write(6,'(a)') 'GNUSCRIPT_m'
@@ -210,9 +212,9 @@
  write(6,'(a/)') trim(set)
 
 
- do ii=1,2
+ do ii=1,4
   write(6,'(2a)',advance='no') lead(ii),trim(gln(ii+75))
-  if(ii<2) then
+  if(ii<4) then
    write(6,'(a)') cbs
   else
    write(6,'(/)')
@@ -237,7 +239,7 @@
  write(6,'(a/)') trim(set)
 
  do ii=1,2
-  write(6,'(2a)',advance='no') lead(ii),trim(gln(ii+77))
+  write(6,'(2a)',advance='no') lead(ii),trim(gln(ii+79))
   if(ii<2) then
    write(6,'(a)') cbs
   else

@@ -5,11 +5,10 @@
 !   Correlation: Perdew & Wang, Phys. Rev. B 45, 13244 (1992)
 !                (LDA_C_PW; unpolarized branch)
 !
-! Style mirrors r2scanmod.F90:
 !   length units == Bohr, energy units == Hartree
 !   spin-unpolarized; rho, grad, tau are TOTAL densities
 !
-! Subroutine: taskfun(rho, grad, tau, exc, vtau, vxn, vxs)
+!   Subroutine: taskfun(rho, grad, tau, exc, vtau, vxn, vxs)
 !   inputs:
 !     rho  = total electron density
 !     grad = |grad rho|              (NOT sigma; sigma = grad*grad)

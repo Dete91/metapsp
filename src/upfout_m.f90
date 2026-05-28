@@ -301,9 +301,13 @@
    write(6,'(t8,a)') &
 &        'with_metagga_info="T"'
 
-     write(6,'(t8,a)') &
+ if(iexc==6) then
+   write(6,'(t8,a)') &
+&        'functional="TASK+PW92"'
+ else
+   write(6,'(t8,a)') &
 &        'functional="R2SCAN01"'
-!&        'functional="645642"'
+ end if
 
 
    write(6,'(t8,a,f8.2,a)') &

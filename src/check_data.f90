@@ -70,9 +70,8 @@
   ierr=ierr+1
  end if
 
-!if(iexc==0 .or. iexc>4) then
- if(iexc==0 .or. iexc>5) then
-  write(6,'(a)') 'check_data: must have iexc <=5, iexc /= 0.'
+ if(iexc==0 .or. iexc>6) then
+  write(6,'(a)') 'check_data: must have iexc <=6, iexc /= 0.'
   write(6,'(a)') '  negative values for libxc'
   ierr=ierr+1
  end if

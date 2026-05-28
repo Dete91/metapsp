@@ -19,7 +19,7 @@
  subroutine run_plot_m(lmax,npa,epa,lloc,irc, &
 &                    vkb,evkb,nproj,rr,vfull,vp,vpuns, &
 &                    zz,mmax,mxprj,drl,nrl,rho,rhoc,rhomod,srel,cvgplt, &
-&                   tauc,taups,taumodps,vtau,vtaumodps,ircmin)
+&                   tauc,taups,taumod,taumodps,vtau,vtaumodps,ircmin)
 
 
 ! write output for plotting pseudopotentials, model core charge, and
@@ -60,7 +60,7 @@
  real(dp) :: zz,drl
  real(dp) :: rr(mmax),vp(mmax,5),vpuns(mmax,5),vfull(mmax),vkb(mmax,mxprj,4)
  real(dp) :: rho(mmax),rhoc(mmax),rhomod(mmax,5)
- real(dp) :: tauc(mmax),taups(mmax),taumodps(mmax)
+ real(dp) :: tauc(mmax),taups(mmax),taumod(mmax),taumodps(mmax)
  real(dp) :: vtau(mmax),vtaumodps(mmax)
  real(dp):: epa(mxprj,6),evkb(mxprj,4),cvgplt(2,7,mxprj,4)
  logical :: srel
@@ -139,22 +139,22 @@
  end do
 
 
- write(6,'(/a,1p,2e16.4/)') ' Metagga taups and taumodps '
+ write(6,'(/a/)') ' Metagga: tauPS, tauC, tauM, tau(M+PS)'
 
  tmx=0.0d0
  r0=rr(n1)-dr
-!do ii=n1,n2
  do ii=n1,n4
   tmx=max(tmx,2.0d0*taups(ii))
  end do
 
-!do ii=n1,n2
  do ii=n1,n4
    if(rr(ii)>r0) then
-      if(taumodps(ii)<tmx)then
-        write(6,'(a,f12.7,1x,1p,2e16.4)') '!t',rr(ii),taups(ii),taumodps(ii)
+      if(tauc(ii)<tmx .and. taumodps(ii)<tmx) then
+        write(6,'(a,f12.7,1x,1p,4e16.4)') '!t',rr(ii),taups(ii), &
+&         tauc(ii),taumod(ii),taumodps(ii)
       else if(rr(ii)>0.01d0) then
-        write(6,'(a,f12.7,1x,1p,2e16.4)') '!t',rr(ii),taups(ii),tmx
+        write(6,'(a,f12.7,1x,1p,4e16.4)') '!t',rr(ii),taups(ii), &
+&         min(tauc(ii),tmx),taumod(ii),min(taumodps(ii),tmx)
       end if
      r0=rr(ii)+dr
    end if
